@@ -1,7 +1,7 @@
 """Initial database schema creation
 
 Revision ID: e9a5b8c2d1
-Revises: 
+Revises:
 Create Date: 2025-05-25 10:15:00.000000
 
 """
@@ -24,8 +24,8 @@ def upgrade() -> None:
         sa.Column('email', sa.String(100), nullable=False, unique=True),
         sa.Column('hashed_password', sa.String(255), nullable=False),
         sa.Column('full_name', sa.String(100), nullable=True),
-        sa.Column('is_active', sa.Boolean, server_default=sa.text('1'), nullable=False),
-        sa.Column('is_verified', sa.Boolean, server_default=sa.text('0'), nullable=False),
+        sa.Column('is_active', sa.Boolean, server_default=sa.text('true'), nullable=False),
+        sa.Column('is_verified', sa.Boolean, server_default=sa.text('false'), nullable=False),
         sa.Column('created_at', sa.DateTime, server_default=sa.text('CURRENT_TIMESTAMP'), nullable=False),
         sa.Column('updated_at', sa.DateTime, server_default=sa.text('CURRENT_TIMESTAMP'), nullable=False),
     )
@@ -41,7 +41,7 @@ def upgrade() -> None:
         sa.Column('id', sa.Integer, primary_key=True, autoincrement=True),
         sa.Column('content', sa.Text, nullable=False),
         sa.Column('emotion_type', sa.String(20), nullable=False),
-        sa.Column('is_private', sa.Boolean, server_default=sa.text('0'), nullable=False),
+        sa.Column('is_private', sa.Boolean, server_default=sa.text('false'), nullable=False),
         sa.Column('user_id', sa.Integer, sa.ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
         sa.Column('created_at', sa.DateTime, server_default=sa.text('CURRENT_TIMESTAMP'), nullable=False),
         sa.Column('updated_at', sa.DateTime, server_default=sa.text('CURRENT_TIMESTAMP'), nullable=False),
@@ -50,8 +50,8 @@ def upgrade() -> None:
     # Indexes for posts
     op.create_index('idx_posts_user_id', 'posts', ['user_id'])
     op.create_index('idx_posts_created_at', 'posts', ['created_at'])
-    op.create_index('idx_posts_user_created', 'posts', ['user_id', 'created_at'], descending=['created_at'])
-    op.create_index('idx_posts_emotion_created', 'posts', ['emotion_type', 'created_at'], descending=['created_at'])
+    op.create_index('idx_posts_user_created', 'posts', ['user_id', 'created_at'])
+    op.create_index('idx_posts_emotion_created', 'posts', ['emotion_type', 'created_at'])
 
     # Create comments table
     op.create_table(
@@ -80,13 +80,11 @@ def upgrade() -> None:
         sa.Column('content', sa.Text, nullable=False),
         sa.Column('sender_id', sa.Integer, sa.ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
         sa.Column('receiver_id', sa.Integer, sa.ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
-        sa.Column('is_read', sa.Boolean, server_default=sa.text('0'), nullable=False),
+        sa.Column('is_read', sa.Boolean, server_default=sa.text('false'), nullable=False),
         sa.Column('created_at', sa.DateTime, server_default=sa.text('CURRENT_TIMESTAMP'), nullable=False),
     )
 
-    # Check constraint to prevent sender == receiver (cannot be expressed directly in SQLite with CHECK,
-    # but we can add it via exec for PostgreSQL; for SQLite, rely on application logic or trigger)
-    # Using op.execute for database-specific constraints if needed
+    # Check constraint for PostgreSQL
     if op.get_bind().dialect.name == 'postgresql':
         op.create_check_constraint(
             'ck_private_messages_sender_receiver_diff',
@@ -98,16 +96,12 @@ def upgrade() -> None:
     op.create_index('idx_messages_sender_id', 'private_messages', ['sender_id'])
     op.create_index('idx_messages_receiver_id', 'private_messages', ['receiver_id'])
     op.create_index('idx_messages_created_at', 'private_messages', ['created_at'])
-    op.create_index('idx_messages_receiver_unread_created',
-                    'private_messages',
-                    ['receiver_id', 'is_read', 'created_at'],
-                    descending=['created_at'])
-    op.create_index('idx_messages_sender_created',
-                    'private_messages',
-                    ['sender_id', 'created_at'],
-                    descending=['created_at'])
+    op.create_index('idx_messages_receiver_unread_created', 'private_messages',
+                    ['receiver_id', 'is_read', 'created_at'])
+    op.create_index('idx_messages_sender_created', 'private_messages',
+                    ['sender_id', 'created_at'])
 
-    # Composite index for conversation queries (functional index for PostgreSQL; for SQLite we use a virtual column approach)
+    # Functional index for PostgreSQL conversation queries
     if op.get_bind().dialect.name == 'postgresql':
         op.create_index(
             'idx_messages_conversation',
@@ -116,26 +110,15 @@ def upgrade() -> None:
                 sa.text('LEAST(sender_id, receiver_id)'),
                 sa.text('GREATEST(sender_id, receiver_id)'),
                 'created_at'
-            ],
-            descending=['created_at']
-        )
+            ])
     else:
-        # For SQLite, we can't use LEAST/GREATEST directly in an index definition via SQLAlchemy easily.
-        # Instead, create a virtual/computed column and index it.
-        # But we'll create a generic index on (sender_id, receiver_id, created_at) and another on (receiver_id, sender_id, created_at) to cover both directions.
-        # That's two indexes but ensures fast lookups.
-        op.create_index('idx_messages_sender_receiver_created',
-                        'private_messages',
-                        ['sender_id', 'receiver_id', 'created_at'],
-                        descending=['created_at'])
-        op.create_index('idx_messages_receiver_sender_created',
-                        'private_messages',
-                        ['receiver_id', 'sender_id', 'created_at'],
-                        descending=['created_at'])
+        op.create_index('idx_messages_sender_receiver_created', 'private_messages',
+                        ['sender_id', 'receiver_id', 'created_at'])
+        op.create_index('idx_messages_receiver_sender_created', 'private_messages',
+                        ['receiver_id', 'sender_id', 'created_at'])
 
 
 def downgrade() -> None:
-    # Drop tables in reverse order (respecting foreign key dependencies)
     op.drop_table('private_messages')
     op.drop_table('comments')
     op.drop_table('posts')

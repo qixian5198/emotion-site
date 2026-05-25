@@ -5,8 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from database import get_db
-from models import User, Message as MessageModel
-from schemas import MessageCreate, MessageResponse, MessageUpdate, UserResponse, PaginationParams, PaginatedResponse
+from models import User, PrivateMessage as MessageModel
+from schemas import MessageCreate, PrivateMessageResponse, MessageResponse, MessageUpdate, UserResponse, PaginationParams, PaginatedResponse
 from auth import get_current_user
 
 router = APIRouter(prefix="/messages", tags=["messages"])

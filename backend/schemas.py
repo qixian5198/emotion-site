@@ -116,3 +116,8 @@ class PrivateMessageResponse(PrivateMessageBase):
 
 class MessageUpdate(BaseModel):
     is_read: Optional[bool] = None
+
+
+# Aliases for backward compatibility with routers that use "Message*"
+MessageCreate = PrivateMessageCreate
+MessageResponse = PrivateMessageResponse

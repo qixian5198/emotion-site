@@ -22,6 +22,10 @@ app.include_router(posts.router)
 app.include_router(comments.router)
 app.include_router(messages.router)
 
+@app.get("/health")
+async def health_check():
+    return {"status": "ok", "service": "emotion-api"}
+
 @app.on_event("startup")
 async def startup():
     """Create database tables on startup."""
